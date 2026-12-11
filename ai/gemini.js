@@ -4,7 +4,7 @@
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models'
 
 function modelName() {
-  return process.env.GEMINI_MODEL || 'gemini-2.0-flash'
+  return process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
 }
 
 export function isGeminiConfigured() {

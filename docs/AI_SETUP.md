@@ -21,7 +21,7 @@ Open `.env` in the project and set:
 
 ```
 GEMINI_API_KEY=AIzaSy...your-real-key...
-GEMINI_MODEL=gemini-2.0-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
 > `GEMINI_MODEL` is configurable — check https://ai.google.com/gemini-api/docs/models
@@ -31,7 +31,7 @@ GEMINI_MODEL=gemini-2.0-flash
 ## Step 4: Add it to Netlify (production)
 
 1. Netlify dashboard → your site → **Site configuration → Environment variables**.
-2. Add `GEMINI_API_KEY` = your key, and `GEMINI_MODEL` = `gemini-2.0-flash`.
+2. Add `GEMINI_API_KEY` = your key, and `GEMINI_MODEL` = `gemini-3.5-flash-lite`.
 3. **Redeploy** (Deploys → Trigger deploy → Deploy site) — env changes need a redeploy.
 
 ## Step 5: Test the connection
