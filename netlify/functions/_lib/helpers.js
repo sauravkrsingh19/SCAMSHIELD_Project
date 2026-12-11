@@ -69,31 +69,89 @@ export function clientIp(req) {
   )
 }
 
-// ---------- Supabase (server-side, service role) ----------
-let _supabase = null
-export async function getSupabase() {
-  if (_supabase) return _supabase
+// ---------- Supabase via PostgREST (plain fetch — no SDK, no WebSocket issues) ----------
+function dbBase() {
   const url = process.env.SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!url || !key) return null
-  const { createClient } = await import('@supabase/supabase-js')
-  _supabase = createClient(url, key, { auth: { persistSession: false } })
-  return _supabase
+  return { url: url.replace(/\/+$/, ''), key }
+}
+
+export function dbConfigured() {
+  return Boolean(dbBase())
+}
+
+function dbHeaders(key, prefer) {
+  const h = {
+    apikey: key,
+    Authorization: `Bearer ${key}`,
+    'Content-Type': 'application/json',
+  }
+  if (prefer) h.Prefer = prefer
+  return h
+}
+
+export async function dbInsert(table, row) {
+  const db = dbBase()
+  if (!db) return { error: new Error('db not configured') }
+  const res = await fetch(`${db.url}/rest/v1/${table}`, {
+    method: 'POST',
+    headers: dbHeaders(db.key, 'return=minimal'),
+    body: JSON.stringify(row),
+  })
+  if (!res.ok) return { error: new Error(`insert ${table}: HTTP ${res.status}`) }
+  return { error: null }
+}
+
+export async function dbSelect(table, { select = '*', order = null, limit = null, filters = '' } = {}) {
+  const db = dbBase()
+  if (!db) return { data: null, error: new Error('db not configured') }
+  const params = new URLSearchParams({ select })
+  if (order) params.set('order', order)
+  if (limit) params.set('limit', String(limit))
+  const res = await fetch(`${db.url}/rest/v1/${table}${filters}${filters ? '&' : '?'}${params}`, {
+    headers: dbHeaders(db.key),
+  })
+  if (!res.ok) return { data: null, error: new Error(`select ${table}: HTTP ${res.status}`) }
+  return { data: await res.json(), error: null }
+}
+
+export async function dbUpdate(table, match, patch) {
+  const db = dbBase()
+  if (!db) return { error: new Error('db not configured') }
+  const res = await fetch(`${db.url}/rest/v1/${table}?id=eq.${encodeURIComponent(match.id)}`, {
+    method: 'PATCH',
+    headers: dbHeaders(db.key, 'return=minimal'),
+    body: JSON.stringify(patch),
+  })
+  if (!res.ok) return { error: new Error(`update ${table}: HTTP ${res.status}`) }
+  return { error: null }
+}
+
+export async function dbUpsert(table, row, onConflict = 'key') {
+  const db = dbBase()
+  if (!db) return { error: new Error('db not configured') }
+  const res = await fetch(`${db.url}/rest/v1/${table}?on_conflict=${onConflict}`, {
+    method: 'POST',
+    headers: dbHeaders(db.key, 'resolution=merge-duplicates,return=minimal'),
+    body: JSON.stringify(row),
+  })
+  if (!res.ok) return { error: new Error(`upsert ${table}: HTTP ${res.status}`) }
+  return { error: null }
 }
 
 /** Log ANONYMIZED aggregate stats only — never store message/url content. */
 export async function logAnalysis(req, { type, verdict, category, language, method }) {
   try {
-    const supabase = await getSupabase()
-    if (!supabase) return
-    await supabase.from('analysis_statistics').insert({
+    if (!dbConfigured()) return
+    await dbInsert('analysis_statistics', {
       analysis_type: type,
       verdict,
       category: category || 'OTHER',
       language: language || 'unknown',
       method: method || 'unknown',
     })
-    await supabase.from('security_events').insert({
+    await dbInsert('security_events', {
       event_type: 'analysis',
       ip_hash: hashIp(clientIp(req)),
       detail: `${type}:${verdict}`,
@@ -105,9 +163,8 @@ export async function logAnalysis(req, { type, verdict, category, language, meth
 
 export async function logSecurityEvent(eventType, req, detail = '') {
   try {
-    const supabase = await getSupabase()
-    if (!supabase) return
-    await supabase.from('security_events').insert({
+    if (!dbConfigured()) return
+    await dbInsert('security_events', {
       event_type: eventType,
       ip_hash: hashIp(clientIp(req)),
       detail: String(detail).slice(0, 200),
