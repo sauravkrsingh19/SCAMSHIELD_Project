@@ -55,8 +55,12 @@ export async function callGemini(prompt, { timeoutMs = 20000 } = {}) {
       return null
     }
     const data = await res.json()
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || ''
-    return extractJson(text)
+    // Thinking models emit "thought" parts — concatenate only real text parts.
+    const parts = data?.candidates?.[0]?.content?.parts || []
+    const text = parts.filter((p) => !p.thought).map((p) => p.text || '').join('')
+    const parsed = extractJson(text)
+    if (!parsed) console.warn('[gemini] response was not valid JSON:', text.slice(0, 200))
+    return parsed
   } catch (err) {
     clearTimeout(timer)
     console.warn('[gemini] request failed:', err.message)
