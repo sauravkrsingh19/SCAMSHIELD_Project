@@ -109,7 +109,10 @@ export async function dbSelect(table, { select = '*', order = null, limit = null
   const params = new URLSearchParams({ select })
   if (order) params.set('order', order)
   if (limit) params.set('limit', String(limit))
-  const res = await fetch(`${db.url}/rest/v1/${table}${filters}${filters ? '&' : '?'}${params}`, {
+  const qs = filters
+    ? `?${filters}&${params}`
+    : `?${params}`
+  const res = await fetch(`${db.url}/rest/v1/${table}${qs}`, {
     headers: dbHeaders(db.key),
   })
   if (!res.ok) return { data: null, error: new Error(`select ${table}: HTTP ${res.status}`) }
